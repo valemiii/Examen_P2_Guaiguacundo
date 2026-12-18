@@ -46,7 +46,25 @@ const listTourReviews = async (tourId, query = {}) => {
   //     2) page y limit con toPositiveInt (por defecto 1 y 10); limit nunca mayor que MAX_LIMIT
   //     3) sort por defecto "-createdAt"; solo SORTABLE_FIELDS (400 "Solo se puede ordenar por: createdAt, rating")
   //     4) Página y total EN PARALELO (Promise.all) → { data, total, page, limit, pages }
-  throw httpError(501, "Pendiente: P3 · listar reseñas");
+  if (!tourRepository.isValidId(tourId)) throw httpError(400, "Id de tour inválido");
+  if (!(await tourRepository.existsById(tourId))) throw httpError(404, "El tour no existe");
+
+  const page = toPositiveInt(query.page, "page", 1);
+  const limit = Math.min(toPositiveInt(query.limit, "limit", DEFAULT_LIMIT), MAX_LIMIT);
+
+  const sort = String(query.sort ?? "-createdAt");
+  const sortField = sort.startsWith("-") ? sort.slice(1) : sort;
+  if (!SORTABLE_FIELDS.includes(sortField)) {
+    throw httpError(400, `Solo se puede ordenar por: ${SORTABLE_FIELDS.join(", ")}`);
+  }
+  const sortOrder = sort.startsWith("-") ? -1 : 1;
+
+  const [data, total] = await Promise.all([
+    reviewRepository.findPageByTour(tourId, { sortField, sortOrder, skip: (page - 1) * limit, limit }),
+    reviewRepository.countByTour(tourId),
+  ]);
+
+  return { data, total, page, limit, pages: Math.ceil(total / limit) };
 };
 
 module.exports = { createReview, listTourReviews };
